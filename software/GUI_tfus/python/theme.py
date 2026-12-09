@@ -153,6 +153,34 @@ class Theme:
                 border-bottom: 2px solid transparent; }}
             QTabBar::tab:selected {{ color: {c['primary']}; border-bottom: 2px solid {c['primary']}; }}
             QTabBar::tab:hover {{ color: {c['text']}; }}
+            QSpinBox {{ background: {c['field']}; color: {c['text']}; border: 1px solid {c['border']};
+                border-radius: 6px; padding: 4px 6px; }}
+            QSpinBox:focus {{ border: 1px solid {c['primary']}; }}
+            QSpinBox::up-button, QSpinBox::down-button {{ width: 0px; border: none; image: none; }}
+            QRadioButton {{ color: {c['text']}; spacing: 5px; }}
+            QRadioButton:disabled {{ color: {c['muted']}; }}
+            QRadioButton::indicator {{ width: 11px; height: 11px; border: 1px solid {c['border']}; border-radius: 6px;
+                background: {c['field']}; }}
+            QRadioButton::indicator:checked {{ background: {c['primary']}; border-color: {c['primary']}; }}
+            QSlider::groove:horizontal {{ height: 4px; background: {c['track']}; border-radius: 2px; }}
+            QSlider::sub-page:horizontal {{ background: {c['primary']}; border-radius: 2px; }}
+            QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -4px 0; border-radius: 6px;
+                background: {c['primary']}; }}
+            QSlider::handle:horizontal:disabled {{ background: {c['rule']}; }}
+            QProgressBar {{ background: {c['field']}; color: {c['text']}; border: 1px solid {c['border']};
+                border-radius: 6px; text-align: center; min-height: 16px; }}
+            QProgressBar::chunk {{ background: {tint(c['primary'], 0.55)}; border-radius: 5px; }}
+            QListWidget {{ background: {c['field']}; color: {c['text']}; border: 1px solid {c['border']};
+                border-radius: 6px; padding: 2px; outline: none; }}
+            QListWidget::item {{ padding: 4px 6px; border-radius: 4px; }}
+            QListWidget::item:selected {{ background: {tint(c['primary'], 0.16)}; }}
+            QToolButton {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']};
+                border-radius: 6px; padding: 3px 10px; }}
+            QToolButton:hover {{ background: {c['hover']}; }}
+            QToolButton::menu-indicator {{ image: none; width: 0px; }}
+            QMenu {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 3px; }}
+            QMenu::item {{ padding: 5px 18px; border-radius: 4px; }}
+            QMenu::item:selected {{ background: {tint(c['primary'], 0.16)}; }}
             QMessageBox {{ background: {c['card']}; }}
             QToolTip {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 6px; }}
         """

@@ -32,3 +32,7 @@ firmware/stm32f401/build/
 documentation/presentation/
 *.elf
 *.bin
+
+# MBN subject data and simulation results (patient MRI derived): never committed
+software/GUI_tfus/mbn_data/
+software/GUI_tfus/mbn_simulations/

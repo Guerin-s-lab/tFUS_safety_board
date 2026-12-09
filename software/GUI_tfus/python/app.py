@@ -97,7 +97,9 @@ class Console(QMainWindow):
         self.log_dock.bind_toggle(self.toggle_log)
 
         # Build secondary tabs (MBN neuronavigation, STM32 safety board, bench calibration).
-        self.mbn_panel = MbnPanel(self.log, on_read_callback=self.recompute)
+        self.mbn_panel = MbnPanel(
+            self.log, on_read_callback=self.recompute,
+            transducer_provider=lambda: self.transducer_card.current() if hasattr(self, "transducer_card") else {})
         self.board = BoardPanel(self.board_scene, self.log)
         self.board.trigger_sink = self.on_mri_trigger
 
@@ -904,7 +906,7 @@ class Console(QMainWindow):
         self.recompute()
 
     def closeEvent(self, event):
-        """Stop timers and cleanly shut down the safety board link and MATLAB MBN bridge."""
+        """Stop timers and cleanly shut down the safety board link and the MBN views."""
         self.clock.stop()
         self.board.shutdown()
         self.mbn_panel.shutdown()

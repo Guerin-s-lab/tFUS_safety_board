@@ -185,7 +185,7 @@ def test_transducers():
     item = safety.load_transducers(good_dir)[0]
     assert item == {
         "name": "A", "f0_mhz": 0.5, "kpa_per_v": 60.0, "focal_mm": None, "aperture_mm": None,
-        "measured": False, "source": "line 1\nline 2",
+        "measured": False, "source": "line 1\nline 2", "standoff_mm": None,
     }
 
     # Duplicate transducer names across two files must fail

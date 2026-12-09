@@ -5,6 +5,7 @@
   "kpa_per_v_measured": false,
   "focal_mm": 30,
   "aperture_mm": 48,
+  "standoff_mm": 3,
   "source": [
     "Manufacturer: BrainSonix single-element, air-backed, spherically focused transducers,",
     "650 kHz (brainsonix.com/transducers).",

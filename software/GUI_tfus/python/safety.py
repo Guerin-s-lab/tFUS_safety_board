@@ -92,6 +92,11 @@ class TransducerCatalog:
                 raise ValueError(f"{name}: {key} must be a number or null")
             item[key] = float(value) if value is not None and math.isfinite(value) and value > 0 else None
 
+        standoff = entry.get("standoff_mm")
+        if standoff is not None and (isinstance(standoff, bool) or not isinstance(standoff, (int, float)) or standoff < 0):
+            raise ValueError(f"{name}: standoff_mm must be a number >= 0 or null")
+        item["standoff_mm"] = None if standoff is None else float(standoff)  # gel pad thickness, used by MBN
+
         measured = entry.get("kpa_per_v_measured", False)
         if not isinstance(measured, bool):
             raise ValueError(f"{name}: kpa_per_v_measured must be true or false")

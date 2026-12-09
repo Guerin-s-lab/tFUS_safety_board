@@ -15,7 +15,7 @@ The board **has not been manufactured yet**. The design has been checked by simu
 
 | Folder | Content |
 |---|---|
-| `software/` | `GUI_tfus` graphical interface (Python, MATLAB, tests) |
+| `software/` | `GUI_tfus` graphical interface (Python, tests), including the MBN neuronavigation tool |
 | `firmware/` | STM32 firmware (`firmware/stm32f401`), calibration profiles, tests |
 | `hardware/` | KiCad board (`board_safety`), enclosure (`enclosure`), simulations (`simulation`), design and verification scripts (`tools`) |
 | `fabrication/` | Fabrication package (Gerbers, BOM, pick and place) and purchasing documents (`purchasing`) |
@@ -23,6 +23,3 @@ The board **has not been manufactured yet**. The design has been checked by simu
 
 The scripts in `hardware/tools` and `documentation/board_documentation/src` are run from the root of this folder.
 
-## Not included
-
-The MBN tools of the GUI need `software/GUI_tfus/vendor/tFUS_neuronavigation` (separate clone of github.com/bastpg/tFUS_neuronavigation).

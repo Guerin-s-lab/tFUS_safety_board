@@ -2,3 +2,7 @@ PySide6>=6.6
 pyqtgraph>=0.13
 numpy>=1.24
 pyserial>=3.5
+scipy>=1.10
+h5py>=3.8
+numba>=0.58
+scikit-image>=0.21
