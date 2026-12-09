@@ -14,7 +14,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSizePolicy, QSlider, QSpinBox,
+    QListWidgetItem, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSizePolicy, QSlider, QSpinBox,
     QVBoxLayout, QWidget)
 from scipy import ndimage as ndi
 
@@ -340,9 +340,15 @@ class PrepPanel(QWidget):
         self.source_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         grid.addWidget(self.source_label, 0, 0, 1, 2)
         buttons_row = QHBoxLayout()
-        buttons_row.addWidget(ghost(QPushButton("NIfTI…", clicked=self.browse_file)))
-        buttons_row.addWidget(ghost(QPushButton("DICOM…", clicked=self.browse_dicom)))
-        buttons_row.addWidget(ghost(QPushButton("Open…", clicked=self.open_subject)))
+        new_button = ghost(QPushButton("New from raw MRI"))
+        new_menu = QMenu(new_button)
+        new_menu.addAction("NIfTI file…", self.browse_file)
+        new_menu.addAction("DICOM folder…", self.browse_dicom)
+        new_menu.addSeparator()
+        new_menu.addAction("Change work folder…", self.browse_folder)
+        new_button.setMenu(new_menu)
+        buttons_row.addWidget(new_button)
+        buttons_row.addWidget(ghost(QPushButton("Open a subject…", clicked=self.open_subject)))
         grid.addLayout(buttons_row, 1, 0, 1, 2)
         grid.addWidget(QLabel("Subject"), 2, 0)
         self.name_edit = QLineEdit("subject")
@@ -350,7 +356,6 @@ class PrepPanel(QWidget):
         self.folder_edit = QLineEdit(str(DEFAULT_ROOT))
         self.folder_edit.setToolTip("Work folder: each subject gets its own sub-folder here")
         self.folder_edit.setVisible(False)
-        buttons_row.addWidget(ghost(QPushButton("Folder…", clicked=self.browse_folder)))
         left.addWidget(source)
 
         options = Card("2  Options", "teal")
