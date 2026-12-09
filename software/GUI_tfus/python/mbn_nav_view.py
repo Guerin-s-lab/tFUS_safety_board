@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from mbn_core import ATLAS_LABELS, results, streaming
 from mbn_core.render import Lines, Mesh, Points, parula
 from mbn_scene import BarChart, SceneWidget
-from mbn_style import Card, fit_width, ghost, muted, problem, scrolled
+from mbn_style import Card, ghost, muted, problem
 
 NUCLEI_ITEMS = [label.replace("_", " ") for label in ATLAS_LABELS]
 CHECKBOX_TEXT = ["Thalam.", "Caudate", "Putamen", "Pallidum", "Hippocamp.", "Amygdala", "Accumbens ", "Ventral DC"]
@@ -94,8 +94,7 @@ class NavPanel(QWidget):
         left = QVBoxLayout(holder)
         left.setContentsMargins(0, 0, 8, 0)
         left.setSpacing(10)
-        scroll = scrolled(holder)
-        body.addWidget(scroll)
+        body.addWidget(holder)
 
         def card_column(title, tone):
             """Add a titled card to the left column; returns its layout."""
@@ -110,9 +109,8 @@ class NavPanel(QWidget):
         self.nucleus_box = QComboBox()
         self.nucleus_box.addItems(NUCLEI_ITEMS)
         self.nucleus_box.currentIndexChanged.connect(self.nucleus_changed)
-        self.display_button = QPushButton("Display results", clicked=self.display_results)
         self.save_button = ghost(QPushButton("Save figures", clicked=self.save_figures))
-        for number, widget in ((1, self.folder_button), (2, self.nucleus_box), (3, self.display_button)):
+        for number, widget in ((1, self.folder_button), (2, self.nucleus_box)):
             row = QHBoxLayout()
             step = muted(QLabel(f"Step {number}"))
             step.setFixedWidth(46)
@@ -163,7 +161,7 @@ class NavPanel(QWidget):
         )):
             button = ghost(QPushButton(text))
             button.clicked.connect(lambda _=False, a=az, e=el: self.scene.set_view(a, e))
-            views.addWidget(button, index // 3, index % 3)
+            views.addWidget(button, index // 4, index % 4)
             self.view_buttons.append(button)
         column.addLayout(views)
 
@@ -186,7 +184,7 @@ class NavPanel(QWidget):
         row.addWidget(self.all_right)
         column.addLayout(row)
         left.addStretch(1)
-        fit_width(scroll)
+        holder.setFixedWidth(max(300, holder.minimumSizeHint().width()))
 
         right = QVBoxLayout()
         right.setSpacing(10)
@@ -223,7 +221,7 @@ class NavPanel(QWidget):
 
     def set_enabled_results(self, on):
         """Enable the controls that need results (all except the folder button)."""
-        for widget in (self.nucleus_box, self.display_button, self.save_button, self.best_button, self.localite_button,
+        for widget in (self.nucleus_box, self.save_button, self.best_button, self.localite_button,
                        self.brainsight_button, self.stop_button, self.head_check, self.beam_check, self.left_check,
                        self.right_check, self.all_left, self.all_right, *self.nuc_checks, *self.view_buttons):
             widget.setEnabled(on)
@@ -272,11 +270,13 @@ class NavPanel(QWidget):
         self.set_enabled_results(True)
         self.say("Done!")
         self.loaded.emit(self.res)
+        self.display_results()
         return True
 
     def nucleus_changed(self, index):
-        """Remember the target; it is applied by Display results (as in the MATLAB app)."""
+        """Show the scene for the newly selected target."""
         self.nucleus = max(index, 0)
+        self.display_results()
 
     def display_results(self):
         """Build the whole scene for the selected nucleus and show the best position."""

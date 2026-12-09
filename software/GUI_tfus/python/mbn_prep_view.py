@@ -14,7 +14,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QSizePolicy, QSlider, QSpinBox,
+    QListWidgetItem, QMenu, QProgressBar, QPushButton, QRadioButton, QSizePolicy, QSlider, QSpinBox,
     QVBoxLayout, QWidget)
 from scipy import ndimage as ndi
 
@@ -281,17 +281,6 @@ class SliceViewer(QWidget):
 # 2. Panel
 # =============================================================================
 
-STAGE_HELP = {
-    "load": "Reads the raw T1 (NIfTI file or DICOM folder) and checks the voxel size and field of view.",
-    "conform": "Resamples to 256³ voxels of 1 mm in LIA orientation: the grid SAMSEG and MBN work on. "
-               "Also fixes the volume centre used to convert Localite coordinates.",
-    "segment": "SAMSEG labels the brain structures, the skull and the scalp. About 10 minutes, once per subject.",
-    "porosity": "Bone porosity: 1 in soft tissue, lower inside the skull. Used to attenuate and delay the beam.",
-    "hmask": "Everything labelled by SAMSEG, closed and smoothed. The scalp mesh is generated from it.",
-    "export": "Reslices the volumes for the MBN viewers and writes the .mat inputs next to the volume centre.",
-}
-
-
 class PrepPanel(QWidget):
     """From a raw MRI to the MBN inputs, with a view of every stage."""
 
@@ -417,13 +406,6 @@ class PrepPanel(QWidget):
         column.addWidget(self.progress)
         left.addWidget(stages)
 
-        report_card = Card("Stage details", "slate")
-        report_column = QVBoxLayout(report_card)
-        self.report_label = QLabel("")
-        self.report_label.setWordWrap(True)
-        self.report_label.setTextFormat(Qt.RichText)
-        self.report_label.setAlignment(Qt.AlignTop)
-        report_column.addWidget(self.report_label)
         left.addStretch(1)
         self.send_button = QPushButton("Send to the pre-calculation  ▶", clicked=self.send)
         self.send_button.setProperty("role", "go")
@@ -439,15 +421,6 @@ class PrepPanel(QWidget):
         self.viewer = SliceViewer()
         view_column.addWidget(self.viewer)
         right.addWidget(view_card, 1)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setMaximumBlockCount(500)
-        self.log_view.setFixedHeight(150)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(10)
-        bottom.addWidget(report_card, 3)
-        bottom.addWidget(self.log_view, 2)
-        right.addLayout(bottom)
         root.addLayout(right, 1)
         self.refresh_list()
 
@@ -537,10 +510,9 @@ class PrepPanel(QWidget):
             self.prep = prep.Prep(self.subject_folder(), log=self.say)
             report = self.prep.load(self.source)
         except Exception as error:
-            self.report_label.setText(f"<span style='color:#c00000'>{error}</span>")
+            self.say(str(error))
             return
         self.status["load"] = "done"
-        self.reports_changed()
         self.rebuild_layers()
         self.refresh_list()
         self.stage_list.setCurrentRow(0)
@@ -549,8 +521,7 @@ class PrepPanel(QWidget):
     # --- stages -----------------------------------------------------------------------
 
     def say(self, text):
-        """Append to the log."""
-        self.log_view.appendPlainText(text)
+        """Send to the console log."""
         self.log("MBN prep: " + text)
 
     def refresh_list(self):
@@ -581,7 +552,6 @@ class PrepPanel(QWidget):
             self.started = time.time()
         else:
             self.rebuild_layers()
-            self.reports_changed()
             self.stage_list.setCurrentRow(prep.STAGES.index(stage))
         self.refresh_list()
 
@@ -634,26 +604,6 @@ class PrepPanel(QWidget):
         stage = prep.STAGES[row]
         layer = self.layers.get(stage)
         self.viewer.set_layer(layer if layer is not None else Layer())
-        self.reports_changed()
-
-    def reports_changed(self):
-        """Describe the selected stage."""
-        row = self.stage_list.currentRow()
-        if row < 0:
-            return
-        stage = prep.STAGES[row]
-        html = f"<b>{prep.STAGE_TITLES[stage]}</b><br>{STAGE_HELP[stage]}"
-        report = self.prep.reports.get(stage) if self.prep is not None else None
-        if report:
-            rows = []
-            for key, value in report.items():
-                if key == "warnings":
-                    continue
-                rows.append(f"{key.replace('_', ' ')}: {value}")
-            html += "<br><br>" + "<br>".join(rows)
-            for warning in report.get("warnings", []):
-                html += f"<br><span style='color:#b45309'>⚠ {warning}</span>"
-        self.report_label.setText(html)
 
     # --- running --------------------------------------------------------------------------
 
@@ -685,11 +635,10 @@ class PrepPanel(QWidget):
         use_existing_seg = self.existing_seg if self.seg_choice.currentIndex() == 1 else None
         use_existing_poro = self.existing_poro if self.poro_choice.currentIndex() == 1 else None
         if self.seg_choice.currentIndex() == 1 and not use_existing_seg:
-            self.report_label.setText("<span style='color:#c00000'>Choose the seg.nii file first.</span>")
+            self.say("Choose the seg.nii file first.")
             return
         if "load" in stages and not self.source and not use_existing_seg:
-            self.report_label.setText("<span style='color:#c00000'>Choose the raw MRI first (NIfTI file or DICOM "
-                                      "folder).</span>")
+            self.say("Choose the raw MRI first (NIfTI file or DICOM folder).")
             return
         folder = self.subject_folder()
         if self.prep is None or self.prep.folder != folder:
@@ -730,7 +679,6 @@ class PrepPanel(QWidget):
         if self.current is not None and self.status.get(self.current) == "running":
             self.status[self.current] = "error"
         self.refresh_list()
-        self.report_label.setText(f"<span style='color:#c00000'>{text}</span>")
         self.say(text)
         self.send_button.setEnabled(self.can_send())
 
