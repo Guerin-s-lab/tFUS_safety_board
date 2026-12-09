@@ -3,7 +3,7 @@
 Structure of this file:
 1. `SceneWidget` — displays `mbn_core.render` output; drag to rotate, wheel to zoom, click to pick.
 2. `PolylineCanvas` — draws the scalp mesh in the (x, z) plane and collects a polyline (precalc "Remove invalid faces").
-3. `BarChart` — intensity bars with rotated category labels.
+3. `BarChart` — horizontal bars of the highest intensities.
 """
 
 import numpy as np
@@ -240,59 +240,54 @@ class PolylineCanvas(QWidget):
 # =============================================================================
 
 class BarChart(QWidget):
-    """Bars with a highlighted index, y label and rotated category labels."""
+    """Horizontal bars of the highest values, the selected index highlighted, labels on the left."""
 
-    def __init__(self, parent=None):
-        """Create an empty chart."""
+    def __init__(self, parent=None, top=5):
+        """Create an empty chart that keeps the `top` highest values."""
         super().__init__(parent)
+        self.top = top
         self.values = np.zeros(0)
         self.labels = []
         self.highlight = -1
-        self.ylabel = "Intensity in nuclei [a.u.]"
+        self.xlabel = "Intensity in nuclei [a.u.]"
         self.setMinimumHeight(120)
 
     def set_data(self, values, labels, highlight):
-        """Replace the bars."""
-        self.values = np.asarray(values, float)
-        self.labels = list(labels)
-        self.highlight = highlight
+        """Keep the `top` highest values (descending) and mark `highlight`, an index into `values`."""
+        values = np.asarray(values, float)
+        labels = list(labels)
+        order = [int(k) for k in np.argsort(-np.nan_to_num(values, nan=-np.inf))[: self.top]]
+        self.values = values[order]
+        self.labels = [labels[k] if k < len(labels) else "" for k in order]
+        self.highlight = order.index(highlight) if highlight in order else -1
         self.update()
 
     def paintEvent(self, event):
-        """Draw axes, bars and labels."""
+        """Draw the bars, their labels and the value at the end of each bar."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor("white"))
         n = len(self.values)
         if n == 0:
             return
-        left, right, top, bottom = 58, 10, 10, 78
+        painter.setFont(QFont("Segoe UI", 9))
+        metrics = painter.fontMetrics()
+        left = max(metrics.horizontalAdvance(text) for text in self.labels) + 14
+        right, top, bottom = 52, 8, 26
         plot = QRectF(left, top, self.width() - left - right, self.height() - top - bottom)
         ymax = float(np.nanmax(self.values)) if np.nanmax(self.values) > 0 else 1.0
         painter.setPen(QPen(QColor(60, 60, 60), 1))
-        painter.drawRect(plot)
-        painter.setFont(QFont("Segoe UI", 8))
-        for k in range(5):
-            frac = k / 4
-            y = plot.bottom() - frac * plot.height()
-            painter.drawLine(QPointF(plot.left() - 4, y), QPointF(plot.left(), y))
-            painter.drawText(QRectF(0, y - 8, plot.left() - 7, 16), Qt.AlignRight | Qt.AlignVCenter, f"{frac * ymax:.3g}")
-        slot = plot.width() / n
+        painter.drawLine(QPointF(plot.left(), plot.top()), QPointF(plot.left(), plot.bottom()))
+        slot = plot.height() / n
         for k, value in enumerate(self.values):
-            color = QColor(0, 255, 255) if k == self.highlight else QColor(128, 128, 128)
-            height = 0 if not np.isfinite(value) else value / ymax * plot.height()
-            painter.fillRect(QRectF(plot.left() + k * slot + slot * 0.15, plot.bottom() - height, slot * 0.7, height), color)
-            if k < len(self.labels):
-                painter.save()
-                painter.translate(plot.left() + (k + 0.5) * slot + 4, plot.bottom() + 6)
-                painter.rotate(45)
-                painter.setPen(QColor(0, 150, 170) if k == self.highlight else QColor(0, 0, 0))
-                painter.drawText(0, 0, self.labels[k])
-                painter.restore()
-        painter.save()
-        painter.translate(12, plot.center().y())
-        painter.rotate(-90)
+            selected = k == self.highlight
+            width = 0 if not np.isfinite(value) else value / ymax * plot.width()
+            bar = QRectF(plot.left(), plot.top() + k * slot + slot * 0.15, width, slot * 0.7)
+            painter.fillRect(bar, QColor(0, 255, 255) if selected else QColor(128, 128, 128))
+            painter.setPen(QColor(0, 150, 170) if selected else QColor(0, 0, 0))
+            painter.drawText(QRectF(0, bar.top(), plot.left() - 6, bar.height()), Qt.AlignRight | Qt.AlignVCenter,
+                             self.labels[k])
+            painter.drawText(QRectF(bar.right() + 4, bar.top(), right + 40, bar.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                             f"{value:.3g}")
         painter.setPen(QColor(0, 0, 0))
-        painter.setFont(QFont("Segoe UI", 9))
-        painter.drawText(QRectF(-plot.height() / 2, -10, plot.height(), 20), Qt.AlignCenter, self.ylabel)
-        painter.restore()
+        painter.drawText(QRectF(plot.left(), plot.bottom() + 4, plot.width(), 20), Qt.AlignCenter, self.xlabel)
