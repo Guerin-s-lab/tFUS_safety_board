@@ -1,0 +1,33 @@
+{
+  "name": "Phantom",
+  "source": "Phantom mode (unlocked by password): no acoustic ceiling, only the hardware ceiling of the board and amplifier. For phantom or water-tank tests, never for people or animals",
+  "rule": "MI, ISPPA and ISPTA are shown but not limited. The drive is bounded by the hardware ceiling: 100 W peak (board ceiling, amplifier) into 50 ohm, i.e. V = sqrt(2 P R) = 100 V.",
+  "circuit_margin_pct": 0,
+  "derating_db_cm_mhz": 0.3,
+  "medium": {
+    "name": "water",
+    "rho_kg_m3": 998,
+    "c_m_s": 1482
+  },
+  "limits": {
+    "mi": {
+      "label": "MI",
+      "max": null,
+      "unit": ""
+    },
+    "isppa": {
+      "label": "ISPPA",
+      "max": null,
+      "unit": "W/cm2"
+    },
+    "ispta": {
+      "label": "ISPTA",
+      "max": null,
+      "unit": "mW/cm2"
+    }
+  },
+  "hardware": {
+    "max_peak_power_w": 100,
+    "load_ohm": 50
+  }
+}

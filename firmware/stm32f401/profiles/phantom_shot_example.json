@@ -1,0 +1,14 @@
+{
+ "profile_id": 1396789810,
+ "frequency_hz": 517000,
+ "duration_us": 1000000,
+ "short_window_ms": 100,
+ "forward_peak_w": 5.0,
+ "reflected_peak_w": 5.0,
+ "short_average_w": 5.0,
+ "long_average_w": 2.0,
+ "mi_max": 1000000.0,
+ "isppa_max": 1000000000.0,
+ "ispta_max": 1000000000.0,
+ "host_timeout_ms": 250
+}

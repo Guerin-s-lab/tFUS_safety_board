@@ -181,6 +181,6 @@ class Theme:
             QMenu {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 3px; }}
             QMenu::item {{ padding: 5px 18px; border-radius: 4px; }}
             QMenu::item:selected {{ background: {tint(c['primary'], 0.16)}; }}
-            QMessageBox {{ background: {c['card']}; }}
+            QMessageBox, QInputDialog {{ background: {c['card']}; }}
             QToolTip {{ background: {c['card']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 6px; }}
         """

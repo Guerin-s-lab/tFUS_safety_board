@@ -21,8 +21,8 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QFrame, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QStackedWidget, QTabBar, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QMainWindow, QMessageBox,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTabBar, QVBoxLayout, QWidget,
 )
 import pyqtgraph as pg
 
@@ -44,6 +44,9 @@ PHASE_TONES = {"STANDBY": "info", "WAITING": "warn", "FIRING": "ok", "DONE": "in
 SHOT_KEYS = ("prf_hz", "pulse_ms", "drive_v", "tr_s", "on_tr", "off_tr", "blocks")
 SHOT_FOLDER = safety.ROOT / "protocols"
 REPORTS_FOLDER = safety.ROOT / "reports"
+# Phantom mode raises the MI / ISPPA / ISPTA ceilings for phantom and water-tank tests. The password is a
+# guard against an accidental click, not a security control: the firmware image decides what the board allows.
+PHANTOM_PASSWORD = "admin"
 
 
 def finite(value):
@@ -81,7 +84,10 @@ class Console(QMainWindow):
         pg.setConfigOptions(antialias=True)
 
         # Core state: FDA evaluator, theme palette, emission state machine, and calibration records.
-        self.evaluator = safety.SafetyEvaluator.from_file()
+        self.fda_evaluator = safety.SafetyEvaluator.from_file()
+        self.phantom_evaluator = safety.SafetyEvaluator.from_file(safety.PHANTOM_LIMITS_FILE)
+        self.phantom = False
+        self.evaluator = self.fda_evaluator
         self.limits = self.evaluator.limits
         self.theme = Theme()
         self.colors = self.theme.colors
@@ -121,7 +127,10 @@ class Console(QMainWindow):
         self.clock.start()
 
         self.apply_style()
-        self.side.setMinimumWidth(self.side.widget().minimumSizeHint().width() + 10)
+        # Size the left column for the widest limits text (phantom), so switching modes never shifts or clips it.
+        self.limits_card.set_limits(self.phantom_evaluator.limits)
+        self.fit_side()
+        self.limits_card.set_limits(self.limits)
         self.show_page(self.tab_bar.currentIndex())
         self.console_split.setSizes([self.side.minimumWidth(), 10000])
 
@@ -187,6 +196,7 @@ class Console(QMainWindow):
         scroll.viewport().setObjectName("page")
 
         layout.addWidget(self._build_header())
+        layout.addWidget(self.phantom_banner)
         layout.addWidget(scroll, 1)
         layout.addWidget(self.log_dock.footer)
         self.setCentralWidget(root)
@@ -208,6 +218,22 @@ class Console(QMainWindow):
         self.phase_label.setMinimumWidth(150)
         self.phase_label.hide()
         row.addWidget(self.phase_label)
+
+        # Phantom mode: red banner while active, toggle button always present.
+        self.phantom_banner = label("PHANTOM MODE  ·  limits raised above the FDA ceilings  ·  not for people or animals", bold=True)
+        self.phantom_banner.setAlignment(Qt.AlignCenter)
+        self.phantom_banner.setFixedHeight(24)
+        self.phantom_banner.setStyleSheet("background: #b91c1c; color: white;")
+        self.phantom_banner.setToolTip("Limits raised above the FDA ceilings. For phantom or water-tank tests only: not for people or animals.")
+        self.phantom_banner.hide()
+        self.phantom_button = QPushButton("Phantom mode", clicked=self.toggle_phantom)
+        self.phantom_button.setProperty("role", "ghost")
+        self.phantom_button.setProperty("scale", "small")
+        self.phantom_button.setFixedHeight(28)
+        self.phantom_button.setToolTip(
+            "Raises the MI / ISPPA / ISPTA ceilings for phantom or water-tank tests. Asks for the password.\n"
+            "Click again to return to the FDA limits. Always starts in FDA mode.")
+        row.addWidget(self.phantom_button)
 
         # Shot JSON Import / Export buttons.
         for text, slot, tip in (
@@ -256,7 +282,8 @@ class Console(QMainWindow):
             "Then asks for confirmation to latch the board in FAULT (ESTOP) until Clear faults."
         )
         row.addWidget(emergency_btn)
-        QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.emergency, context=Qt.WindowShortcut)
+        self.escape_shortcut = QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self.emergency,
+                                         context=Qt.WindowShortcut)
         return bar
 
     def _build_console_tab(self):
@@ -332,6 +359,8 @@ class Console(QMainWindow):
             policy = QSizePolicy.Preferred if number == index else QSizePolicy.Ignored
             self.tab_pages.widget(number).setSizePolicy(policy, policy)
         self.tab_pages.setCurrentIndex(index)
+        # Esc belongs to the MBN views (cancel a pick, close a dialog); the Emergency stop button stays there
+        self.escape_shortcut.setEnabled(self.tab_pages.widget(index) is not self.mbn_panel)
         self.tab_pages.adjustSize()
         self.body.updateGeometry()
 
@@ -358,6 +387,54 @@ class Console(QMainWindow):
     # =========================================================================
     # 3. Protocol assembly and real-time safety recomputation
     # =========================================================================
+
+    def fit_side(self):
+        """Grow the left column to fit the cards (never shrinks it), so a wider limits text is not clipped."""
+        inner = self.side.widget()
+        self.limits_card.layout().invalidate()
+        inner.layout().invalidate()
+        inner.layout().activate()
+        width = max(inner.minimumSizeHint().width(), self.limits_card.minimumSizeHint().width()) + 24
+        if width > self.side.minimumWidth():
+            self.side.setMinimumWidth(width)
+            sizes = self.console_split.sizes()
+            if sizes and sizes[0] < width:
+                self.console_split.setSizes([width, max(sizes[1] - (width - sizes[0]), 1)])
+
+    def toggle_phantom(self):
+        """Leave phantom mode at once, or enter it after the password."""
+        if self.phantom:
+            self.set_phantom(False)
+            return
+        if self.state.firing or self.state.waiting:
+            QMessageBox.information(self, "Phantom mode", "Stop the current shot before changing the limits.")
+            return
+        text, ok = QInputDialog.getText(
+            self, "Phantom mode",
+            "Limits above the FDA ceilings, for phantom or water-tank tests only.\nPassword:",
+            QLineEdit.Password)
+        if not ok:
+            return
+        if text != PHANTOM_PASSWORD:
+            self.log("Phantom mode refused: wrong password.")
+            QMessageBox.warning(self, "Phantom mode", "Wrong password.")
+            return
+        self.set_phantom(True)
+
+    def set_phantom(self, on):
+        """Switch the whole console between the FDA limits and the phantom limits."""
+        self.phantom = on
+        self.evaluator = self.phantom_evaluator if on else self.fda_evaluator
+        self.limits = self.evaluator.limits
+        self.limits_card.set_limits(self.limits)
+        self.fit_side()
+        QTimer.singleShot(0, self.fit_side)
+        self.pulse_plot.limit_name = self.limits.get("name", "FDA")
+        self.phantom_banner.setVisible(on)
+        self.phantom_button.setText("Back to FDA" if on else "Phantom mode")
+        self.log("Phantom mode ON: MI/ISPPA/ISPTA ceilings raised. Not for people or animals." if on
+                 else "Phantom mode OFF: FDA limits restored.")
+        self.on_input()
 
     def margin(self):
         """Optional circuit safety margin below the FDA voltage ceiling (from fda_limits.json)."""
@@ -443,7 +520,7 @@ class Console(QMainWindow):
         if not issues and result["duty"] > 1:
             issues[self.pulse_bar.pulse] = issues[self.pulse_bar.prf] = "The pulse is longer than the PRF period."
         if not result["errors"] and protocol["drive_v"] > result["v_threshold"]:
-            issues[self.pulse_bar.drive] = f"Above {result['v_threshold']:.2f} V: a FDA limit is exceeded."
+            issues[self.pulse_bar.drive] = f"Above {result['v_threshold']:.2f} V: a {self.limits.get('name', 'FDA')} limit is exceeded."
         self.pulse_bar.set_issues(issues)
         self.experiment_card.set_issues(issues)
 
@@ -728,11 +805,12 @@ class Console(QMainWindow):
             fda.append((
                 name,
                 f"{fmt(r[key])}{units}",
-                f"/ {lim[key]['max']:g}{units}",
-                r["ratio"][key],
-                LimitsCard.level_color(r["ratio"][key], c),
+                safety.limit_text(lim[key]),
+                None if lim[key]["max"] is None else r["ratio"][key],
+                c["text"] if lim[key]["max"] is None else LimitsCard.level_color(r["ratio"][key], c),
             ))
         tightest = lim[r["binding"]]["label"]
+        hw = self.limits.get("hardware")
         where = f"derated {alpha:g} dB/cm/MHz at {td['focal_mm']:g} mm" if derated else "in water, not derated"
         return {
             "transducer": (
@@ -740,7 +818,7 @@ class Console(QMainWindow):
                 + ("" if td["measured"] else " (datasheet value)")
             ),
             "tiles": [
-                ("Transducer voltage", f"{self.pulse_bar.drive.value():.2f} V", f"FDA max {r['v_threshold']:.2f} V", c["primary"]),
+                ("Transducer voltage", f"{self.pulse_bar.drive.value():.2f} V", f"{self.limits.get('name', 'FDA')} max {r['v_threshold']:.2f} V", c["primary"]),
                 ("Peak pressure", f"{r['pressure_mpa']:.3f} MPa", "in water", "#4338ca"),
                 ("Acquisition", f"{self.experiment_card.acq.value():g} min", f"{blocks * durations['on_s']:g} s of sonication", "#0f766e"),
                 ("Pulses", f"{r['pulses'] * blocks}", f"{r['pulses']} per block", "#b45309"),
@@ -765,7 +843,13 @@ class Console(QMainWindow):
                 ("Total", f"{durations['total_s'] / 60:g} min"),
             ],
             "fda": fda,
-            "verdict": f"Within FDA limits, {where}  ·  tightest: {tightest} at {100 * r['ratio'][r['binding']]:.0f} %",
+            "limits_title": f"{self.limits.get('name', 'FDA')} limits" + (" (above FDA)" if self.phantom else ""),
+            "verdict": (
+                f"PHANTOM MODE, not for people or animals  ·  hardware ceiling only: "
+                f"{hw['max_peak_power_w']:g} W peak into {hw['load_ohm']:g} ohm = {r['v_threshold']:.0f} V"
+                if self.phantom and hw else
+                f"Within FDA limits, {where}  ·  tightest: {tightest} at {100 * r['ratio'][r['binding']]:.0f} %"
+            ),
         }
 
     def shot_params(self):
@@ -865,6 +949,7 @@ class Console(QMainWindow):
             "time": now.isoformat(timespec="seconds"),
             "phase": self.state.phase,
             "outcome": self.state.outcome,
+            "phantom_mode": self.phantom,
             "limits": self.limits,
             "protocol": self.protocol(),
             "transducer": self.transducer_card.current(),

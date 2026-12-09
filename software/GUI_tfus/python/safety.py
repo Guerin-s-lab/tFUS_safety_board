@@ -17,6 +17,7 @@ from safety_metrics import SafetyMetrics
 
 ROOT = Path(__file__).resolve().parent.parent
 LIMITS_FILE = ROOT / "safety" / "fda_limits.json"
+PHANTOM_LIMITS_FILE = ROOT / "safety" / "phantom_limits.json"
 TRANSDUCERS_DIR = ROOT / "safety" / "transducers"
 KEYS = ("mi", "isppa", "ispta")
 TRANSDUCER_VALUES = ("f0_mhz", "kpa_per_v", "focal_mm", "aperture_mm")
@@ -224,9 +225,20 @@ class SafetyEvaluator:
         if not (SafetyMetrics.is_finite(alpha) and alpha >= 0):
             errors.append("Derating attenuation cannot be negative.")
         for key in KEYS:
-            if not (SafetyMetrics.is_finite(lim[key]["max"]) and lim[key]["max"] > 0):
-                errors.append(f"FDA limit for {key} must be positive.")
+            if lim[key]["max"] is None:
+                # "No ceiling" is allowed only when a hardware ceiling bounds the drive instead.
+                if self.hardware_voltage() == math.inf:
+                    errors.append(f"Limit for {key} must be positive.")
+            elif not (SafetyMetrics.is_finite(lim[key]["max"]) and lim[key]["max"] > 0):
+                errors.append(f"Limit for {key} must be positive.")
         return errors
+
+    def hardware_voltage(self):
+        """Peak drive voltage allowed by the hardware ceiling (`hardware` block), or inf when there is none."""
+        hw = self.limits.get("hardware")
+        if not hw:
+            return math.inf
+        return math.sqrt(2 * hw["max_peak_power_w"] * hw["load_ohm"])
 
     @staticmethod
     def _check_protocol(protocol):
@@ -273,13 +285,15 @@ class SafetyEvaluator:
         unit_isppa = SafetyMetrics.calc_isppa(1.0, rho, c, f0_mhz=f, depth_cm=depth, alpha_db_cm_mhz=alpha)
         unit_ispta = SafetyMetrics.calc_ispta(1.0, rho, c, prf, pulse, f0_mhz=f, depth_cm=depth, alpha_db_cm_mhz=alpha)
 
+        none = {key: lim[key]["max"] is None for key in KEYS}
         pmax = {
-            "mi": lim["mi"]["max"] / unit_mi,
-            "isppa": math.sqrt(lim["isppa"]["max"] / unit_isppa),
-            "ispta": math.sqrt(lim["ispta"]["max"] / unit_ispta),
+            "mi": math.inf if none["mi"] else lim["mi"]["max"] / unit_mi,
+            "isppa": math.inf if none["isppa"] else math.sqrt(lim["isppa"]["max"] / unit_isppa),
+            "ispta": math.inf if none["ispta"] else math.sqrt(lim["ispta"]["max"] / unit_ispta),
         }
-        vmax = {key: pmax[key] * 1000 / k for key in KEYS}
-        ratio = {key: values[key] / lim[key]["max"] for key in KEYS}
+        v_hw = self.hardware_voltage()
+        vmax = {key: min(pmax[key] * 1000 / k, v_hw) for key in KEYS}
+        ratio = {key: 0.0 if none[key] else values[key] / lim[key]["max"] for key in KEYS}
         binding = min(KEYS, key=lambda key: vmax[key])
         v_limit = vmax[binding]
         v_threshold = v_limit * (1 - margin / 100)
@@ -293,18 +307,32 @@ class SafetyEvaluator:
         lim = self.limits["limits"]
         failures = []
         for key in KEYS:
-            if values[key] > lim[key]["max"]:
+            if lim[key]["max"] is not None and values[key] > lim[key]["max"]:
                 failures.append(
                     f"{lim[key]['label']} {values[key]:.4g} exceeds {lim[key]['max']:.4g} {lim[key]['unit']}."
                 )
         if drive > v_threshold:
-            failures.append(f"Drive {drive:.2f} V is above {v_threshold:.2f} V, where a FDA limit is exceeded.")
+            hw = self.limits.get("hardware")
+            if hw and v_threshold == self.hardware_voltage():
+                failures.append(
+                    f"Drive {drive:.2f} V is above {v_threshold:.2f} V, the hardware ceiling "
+                    f"({hw['max_peak_power_w']:g} W peak into {hw['load_ohm']:g} ohm).")
+            else:
+                failures.append(f"Drive {drive:.2f} V is above {v_threshold:.2f} V, where a {self.limits.get('name', 'FDA')} limit is exceeded.")
         return failures
 
 
 # =============================================================================
 # 3. Module-level compatibility helpers
 # =============================================================================
+
+def limit_text(lim):
+    """Printed ceiling of one metric: "/ 190 W/cm²", or "no limit" when the metric has no ceiling."""
+    if lim["max"] is None:
+        return "no limit"
+    unit = f" {lim['unit'].replace('cm2', 'cm²')}" if lim["unit"] else ""
+    return f"/ {lim['max']:g}{unit}"
+
 
 def load_limits(path=LIMITS_FILE):
     """Read the raw FDA limits JSON dictionary from disk."""

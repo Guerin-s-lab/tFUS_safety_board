@@ -208,8 +208,27 @@ def test_transducers():
         raise AssertionError(bad)
 
 
+def test_phantom_limits():
+    phantom = safety.load_limits(safety.PHANTOM_LIMITS_FILE)
+    assert phantom["name"] == "Phantom" and LIMITS["name"] == "FDA"
+    assert all(phantom["limits"][key]["max"] is None for key in safety.KEYS)
+    assert phantom["hardware"] == {"max_peak_power_w": 100, "load_ohm": 50}
+    evaluator = safety.SafetyEvaluator(phantom)
+    assert abs(evaluator.hardware_voltage() - 100.0) < 1e-9
+    # Far above any FDA ceiling, still accepted up to the hardware ceiling only.
+    high = protocol(drive_v=100.0, prf_hz=1.25, pulse_ms=700, margin_pct=0)
+    assert safety.evaluate(high, LIMITS)["failures"]
+    out = evaluator.evaluate(high)
+    assert not out["failures"] and not out["errors"] and out["v_threshold"] == 100.0
+    assert all(out["vmax"][key] == 100.0 for key in safety.KEYS)
+    over = evaluator.evaluate(protocol(drive_v=100.5, margin_pct=0))
+    assert len(over["failures"]) == 1 and "hardware ceiling" in over["failures"][0]
+    assert safety.limit_text(phantom["limits"]["mi"]) == "no limit"
+
+
 if __name__ == "__main__":
-    tests = [test_file, test_hand_values, test_safety_metrics_direct, test_random, test_derating, test_errors, test_transducers]
+    tests = [test_file, test_hand_values, test_safety_metrics_direct, test_random, test_derating, test_errors, test_transducers,
+             test_phantom_limits]
     for test in tests:
         test()
         print("ok", test.__name__)

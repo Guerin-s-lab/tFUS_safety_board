@@ -1,0 +1,60 @@
+{
+  "id": 1396789810,
+  "qualified": false,
+  "calibration_id": "SYNTHETIC-BENCH-PHANTOM-ABOVE-FDA-NOT-HUMAN",
+  "frequency_hz": 517000,
+  "rms_a_mv_sqrtw": [
+    89.566859,
+    89.566859
+  ],
+  "rms_b_mv": [
+    15.333333,
+    15.333333
+  ],
+  "rms_error_mv": [
+    3.0,
+    3.0
+  ],
+  "rms_power_guard": 1.1,
+  "rms_floor_w": 0.001,
+  "mcu_vdda_upper_mv": 3465.0,
+  "adc_ref_mv": 3000.0,
+  "fast_min_v_sqrtw": [
+    [
+      0.08,
+      0.24
+    ],
+    [
+      0.08,
+      0.805
+    ]
+  ],
+  "fast_error_v": [
+    0.015,
+    0.015
+  ],
+  "bias_v": 1.25,
+  "hi_offset_v": 1.282619441,
+  "lo_offset_v": 0.075849256,
+  "threshold_slope": 0.456612521,
+  "dac_fs_v": 2.5,
+  "readback_tolerance_mv": 10.0,
+  "maximum_power_w": 100.0,
+  "pressure_squared_mpa2_per_w": 0.05,
+  "intensity_wcm2_per_w": 10.0,
+  "mi_limit": 1000000.0,
+  "isppa_limit": 1000000000.0,
+  "ispta_limit": 1000000000.0,
+  "response_guard_us": 20000,
+  "capture_edge_guard_us": 2,
+  "time_guard": 1.1,
+  "qualification": {
+    "electrical_calibration": false,
+    "acoustic_calibration": false,
+    "pulse_response": false,
+    "worst_case_stop_latency": false,
+    "timebase_and_capture": false,
+    "rail_and_threshold_readback": false
+  },
+  "notes": "Phantom or water-tank profile for bench tests with NO acoustic ceiling: MI, ISPPA and ISPTA limits are set so high that they never bind. What still limits the drive: the 100 W electrical ceiling of the board (maximum_power_w, CAL_MAX_POWER_CEILING_W), the peak, short- and long-average power set in the CONFIG, and the hardware protections. Flagged bench-only: the default production image rejects it, only 'build.py --bench' accepts it. Never use it on a person or animal. Electrical coefficients are the synthetic ones of bench_example.json, and pressure_squared_mpa2_per_w / intensity_wcm2_per_w are placeholders: derive them for the real transducer (tools/profile_from_transducer.py)."
+}

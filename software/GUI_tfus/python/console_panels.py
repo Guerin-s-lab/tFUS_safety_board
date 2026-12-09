@@ -565,7 +565,8 @@ class LimitsCard(QFrame):
         grid.setVerticalSpacing(3)
         grid.setHorizontalSpacing(4)
         tip = "Computed in free-field water from the pressure per volt and the transducer voltage. Bar: fraction of the limit."
-        grid.addWidget(label("FDA limits", "section", tip=tip), 0, 0, 1, 3, Qt.AlignLeft)
+        self.title = label(f"{self.limits.get('name', 'FDA')} limits", "section", tip=tip)
+        grid.addWidget(self.title, 0, 0, 1, 3, Qt.AlignLeft)
 
         self.derate_box = QCheckBox(f"{self.limits.get('derating_db_cm_mhz', 0.3):g} dB/cm/MHz")
         self.derate_box.toggled.connect(on_derate_toggle)
@@ -582,12 +583,12 @@ class LimitsCard(QFrame):
             )
             value = label("-", bold=True)
             value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            value.setMinimumWidth(value.fontMetrics().horizontalAdvance("0000") + 2)
-            limit_lbl = label(f"/ {lim['max']:g}{unit}", "muted")
+            value.setMinimumWidth(value.fontMetrics().horizontalAdvance("0000000") + 2)
+            limit_lbl = label(safety.limit_text(lim), "muted")
             gauge = Gauge()
             foot = label("", "muted", size=8)
             foot.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            foot.setMinimumWidth(foot.fontMetrics().horizontalAdvance("100 %"))
+            foot.setMinimumWidth(foot.fontMetrics().horizontalAdvance("10000 %"))
             button = QPushButton("Max", clicked=lambda _, metric=key: on_go_to_max(metric))
             button.setProperty("role", "ghost")
             button.setProperty("scale", "tiny")
@@ -600,8 +601,18 @@ class LimitsCard(QFrame):
             if index < len(safety.KEYS) - 1:
                 grid.setRowMinimumHeight(row + 2, 6)
             self.max_buttons[key] = button
-            self.readouts[key] = {"row": (name, value, limit_lbl, gauge, foot), "value": value, "gauge": gauge, "foot": foot}
+            self.readouts[key] = {"row": (name, value, limit_lbl, gauge, foot), "value": value, "gauge": gauge, "foot": foot,
+                                  "limit": limit_lbl}
         grid.setColumnStretch(3, 1)
+
+    def set_limits(self, limits):
+        """Switch the card to another limits set (FDA or phantom): title and the three printed ceilings."""
+        self.limits = limits
+        self.title.setText(f"{limits.get('name', 'FDA')} limits".upper())
+        for key in safety.KEYS:
+            lim = limits["limits"][key]
+            unit = f" {lim['unit'].replace('cm2', 'cm²')}" if lim["unit"] else ""
+            self.readouts[key]["limit"].setText(safety.limit_text(lim))
 
     @staticmethod
     def level_color(ratio, colors):
@@ -642,7 +653,7 @@ class LimitsCard(QFrame):
             if key != result["binding"]:
                 binding_label = self.limits["limits"][result["binding"]]["label"]
                 tip += (
-                    f"\nAbove the FDA max ({result['v_threshold']:.2f} V): "
+                    f"\nAbove the {self.limits.get('name', 'FDA')} max ({result['v_threshold']:.2f} V): "
                     f"{binding_label} would be exceeded and Start refused."
                 )
             button.setToolTip(tip)
@@ -664,6 +675,14 @@ class LimitsCard(QFrame):
                 continue
             lim = self.limits["limits"][key]
             ratio = result["ratio"][key]
+            if lim["max"] is None:
+                hw = self.limits.get("hardware", {})
+                tip = (
+                    f"{note}{formulas[key]}\nNo ceiling in this mode: only the hardware ceiling applies"
+                    + (f" ({hw['max_peak_power_w']:g} W peak into {hw['load_ohm']:g} ohm = {result['vmax'][key]:.2f} V)." if hw else ".")
+                )
+                self._paint_row(key, fmt(result[key]), colors["text"], None, tip)
+                continue
             tip = (
                 f"{note}{formulas[key]}\n"
                 f"Limit {lim['max']:g} {lim['unit']}".rstrip() + ".\n"
@@ -699,6 +718,7 @@ class PulsePlotCard(QFrame):
         """Create the pulse shape plot, empty note overlay, and T_RF / T_gap / PRI arrows."""
         super().__init__()
         _style_card(self, "blue")
+        self.limit_name = "FDA"
         self.curves = []
         self.lines = []
 
@@ -787,7 +807,7 @@ class PulsePlotCard(QFrame):
             else pg.mkPen(colors["primary"], width=2.2)
         )
         xs, ys = 1000, 1
-        labels = [f"FDA max {threshold:.2f} V"] if lines else []
+        labels = [f"{self.limit_name} max {threshold:.2f} V"] if lines else []
         self._render_layer(spec["curves"], lines, pen, RED, xs, ys, labels, colors)
         self.plot.setXRange(*(value * xs for value in spec["xrange"]), padding=0)
         self.plot.setYRange(-1.15 * reach * ys, 2.1 * reach * ys, padding=0)
